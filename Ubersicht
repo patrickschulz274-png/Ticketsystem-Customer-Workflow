@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interaktiver Ticket-Workflow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        /* Custom styling for flow chart look and feel */
+        .flow-step-line {
+            height: 4px;
+            background: #d1d5db; /* gray-300 */
+            width: 100%;
+            position: relative;
+            margin-top: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .flow-step-circle {
+            width: 3rem;
+            height: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            font-weight: 700;
+            color: white;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .flow-step-circle.active {
+            background-color: #10b981; /* emerald-500 */
+            transform: scale(1.1);
+            box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.5), 0 4px 6px -2px rgba(16, 185, 129, 0.25);
+        }
+        .flow-step-circle.completed {
+            background-color: #34d399; /* emerald-400 */
+        }
+        .flow-step-circle.inactive {
+            background-color: #9ca3af; /* gray-400 */
+        }
+        .step-card {
+            min-height: 20rem;
+            transition: all 0.5s ease;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-4xl mx-auto bg-white p-6 md:p-10 rounded-xl shadow-2xl">
+        
+        <header class="text-center mb-10">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-2">Ticket-Workflow: Der einfache 4-Klick-Weg</h1>
+            <p class="text-gray-600">So erstellen Sie schnell und übersichtlich ein neues Ticket (Störung / Anfrage).</p>
+        </header>
+
+        <!-- Workflow Visualisierung -->
+        <div class="flex justify-between items-start mb-8">
+            <div id="step-viz-1" class="flow-step-circle inactive" data-step="1">1</div>
+            <div class="flow-step-line flex-1 mx-2 mt-4"></div>
+            <div id="step-viz-2" class="flow-step-circle inactive" data-step="2">2</div>
+            <div class="flow-step-line flex-1 mx-2 mt-4"></div>
+            <div id="step-viz-3" class="flow-step-circle inactive" data-step="3">3</div>
+            <div class="flow-step-line flex-1 mx-2 mt-4"></div>
+            <div id="step-viz-4" class="flow-step-circle inactive" data-step="4">4</div>
+            <div class="flow-step-line flex-1 mx-2 mt-4"></div>
+            <div id="step-viz-5" class="flow-step-circle inactive" data-step="5">SD</div>
+        </div>
+
+        <div id="step-title" class="text-center text-2xl font-bold text-gray-700 mb-6"></div>
+
+        <!-- Interaktive Inhalte (Step Cards) -->
+        <div id="step-content" class="step-card bg-gray-50 p-6 rounded-lg border border-gray-200">
+            <!-- Content will be injected by JavaScript -->
+        </div>
+
+        <!-- Aktions-Buttons -->
+        <div class="flex justify-between mt-8">
+            <button id="reset-button" onclick="resetWorkflow()" class="px-6 py-3 bg-red-500 text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-300 hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0114 0v1h-2V5.101A5.002 5.002 0 005.9 3H5a1 1 0 01-1-1zm6 10a1 1 0 100 2h4a1 1 0 100-2h-4z" clip-rule="evenodd" /></svg>
+                Neu starten
+            </button>
+            <button id="next-button" onclick="nextStep()" class="px-8 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-xl hover:bg-blue-700 transition duration-300 ml-auto hidden">
+                Weiter <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline ml-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        const app = document.getElementById('app');
+        const stepContent = document.getElementById('step-content');
+        const stepTitle = document.getElementById('step-title');
+        const nextButton = document.getElementById('next-button');
+        const resetButton = document.getElementById('reset-button');
+        const stepsViz = Array.from({length: 5}, (_, i) => document.getElementById(`step-viz-${i + 1}`));
+
+        let currentStep = 1;
+        let selectedType = ''; // 'Störung' or 'Anfrage'
+        let selectedOrg = '';
+
+        const levels = {
+            'typeSelection': {
+                title: 'Schritt 1: Art des Anliegens',
+                content: `
+                    <p class="text-lg mb-6 text-gray-700">Wählen Sie die Art Ihres Anliegens aus:</p>
+                    <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4">
+                        <button onclick="selectType('Störung')" class="w-full py-4 bg-red-500 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-red-600 transition duration-300">
+                            Störung (Incident)
+                            <p class="text-sm font-normal mt-1 opacity-80">Ein Dienst ist unterbrochen oder defekt.</p>
+                        </button>
+                        <button onclick="selectType('Anfrage')" class="w-full py-4 bg-blue-500 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-blue-600 transition duration-300">
+                            Anfrage (Request)
+                            <p class="text-sm font-normal mt-1 opacity-80">Wunsch nach Information oder Leistung.</p>
+                        </button>
+                    </div>
+                    <p id="selection-hint" class="mt-6 text-center text-sm text-red-500 hidden">Bitte wählen Sie eine Option.</p>
+                `
+            },
+            'fixedSelection': {
+                title: 'Schritte 2 & 3: Die organisatorische Basis',
+                content: (org) => `
+                    <p class="text-lg mb-6 text-gray-700">Ihr Anliegen (<span class="font-bold text-red-500">${org}</span>) wird nun durch die festen Ebenen geführt. Hier ist kein Denken nötig – einfach klicken!</p>
+                    <div class="flex flex-col space-y-3">
+                        ${['Ebene 1: KSK Walsrode', 'Ebene 2: Allgemein', 'Ebene 3: Teams'].map((level, index) => `
+                            <div class="bg-white p-4 rounded-lg border border-gray-300 flex items-center shadow-md">
+                                <span class="text-green-600 text-xl font-bold mr-4">✓</span>
+                                <span>${level}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <p class="mt-6 text-sm text-gray-500">Diese Ebenen definieren die Grundstruktur unseres Unternehmens und sind konstant.</p>
+                `
+            },
+            'orgSelection': {
+                title: 'Schritt 4: Zuständige Organisation wählen (Der entscheidende Klick)',
+                content: `
+                    <p class="text-lg mb-6 text-gray-700">Wählen Sie nun, welcher Bereich für Ihr Anliegen zuständig ist. <span class="font-bold text-blue-600">Dies ist der letzte Kategorisierungsschritt für Sie!</span></p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        ${Object.entries({
+                            'Betriebsorganisation': 'Prozesse, Abläufe, QM',
+                            'Bauorganisation': 'Gebäude, Infrastruktur (Non-IT)',
+                            'IT Organisation': 'Hardware, Software, Netzwerk'
+                        }).map(([org, desc]) => `
+                            <button onclick="selectOrg('${org}')" id="org-btn-${org}" class="org-btn p-5 bg-white border-2 border-gray-300 text-left rounded-xl shadow-md hover:border-blue-500 hover:shadow-lg transition duration-300">
+                                <h3 class="text-xl font-bold text-gray-800">${org}</h3>
+                                <p class="text-sm text-gray-500 mt-1">${desc}</p>
+                            </button>
+                        `).join('')}
+                    </div>
+                    <p id="org-selection-hint" class="mt-6 text-center text-sm text-red-500 hidden">Bitte wählen Sie eine Organisation.</p>
+                `
+            },
+            'detailsInput': {
+                title: 'Schritt 5: Details eingeben und Absenden',
+                content: (org) => `
+                    <p class="text-lg mb-6 text-gray-700">Ihr Ticket wird an die <span class="font-bold text-green-600">${org}</span> gesendet. Jetzt fehlen nur noch die üblichen Ticket-Details:</p>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Titel (Kurzfassung)</label>
+                            <input type="text" placeholder="Z.B. Drucker im 1. OG defekt" class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Beschreibung (Details)</label>
+                            <textarea rows="4" placeholder="Bitte beschreiben Sie das Problem so genau wie möglich..." class="w-full p-3 border border-gray-300 rounded-lg"></textarea>
+                        </div>
+                        <div class="text-center pt-4">
+                            <button onclick="submitTicket()" class="px-8 py-3 bg-emerald-600 text-white font-bold text-lg rounded-xl shadow-xl hover:bg-emerald-700 transition duration-300">
+                                Ticket absenden
+                            </button>
+                        </div>
+                    </div>
+                `
+            },
+            'handoff': {
+                title: 'Ticket erfolgreich erstellt! (Der Service Desk Workflow)',
+                content: (type, org) => `
+                    <div class="text-center p-6">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-emerald-500 mb-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>
+                        <h2 class="text-2xl font-bold text-gray-800 mb-4">Übergabe an den Service Desk</h2>
+                        <p class="text-lg text-gray-700 mb-6">Ihr Ticket (<span class="font-bold text-blue-600">${type}</span>) wurde erfolgreich an die <span class="font-bold text-blue-600">${org}</span> übermittelt.</p>
+                        
+                        <div class="bg-emerald-50 p-4 rounded-lg border-l-4 border-emerald-500 text-left">
+                            <p class="font-bold text-emerald-800 mb-2">WAS JETZT PASSIERT (Der Vorteil für Sie):</p>
+                            <ul class="text-sm text-emerald-700 space-y-1 list-disc list-inside">
+                                <li>**Service Desk prüft:** Das Ticket wird auf Vollständigkeit geprüft und übernommen.</li>
+                                <li>**Automatische Kategorisierung:** Das Service Desk ordnet das Ticket in die intern passenden **Detail-Kategorien** ein, die Sie nicht auswählen mussten!</li>
+                                <li>**Zuweisung:** Das Ticket wird direkt an den zuständigen Bearbeiter der **${org}** weitergeleitet.</li>
+                            </ul>
+                        </div>
+                    </div>
+                `
+            }
+        };
+
+        function updateUI() {
+            // Update Visualisation
+            stepsViz.forEach((el, index) => {
+                const stepNum = index + 1;
+                el.classList.remove('active', 'completed', 'inactive');
+                
+                if (stepNum < currentStep) {
+                    el.classList.add('completed');
+                } else if (stepNum === currentStep) {
+                    el.classList.add('active');
+                } else {
+                    el.classList.add('inactive');
+                }
+                // Special case for the SD (Step 5)
+                if (stepNum === 5 && currentStep === 5) {
+                     el.classList.add('active');
+                } else if (stepNum === 5 && currentStep < 5) {
+                    el.classList.add('inactive');
+                }
+            });
+
+            // Update Content
+            let stepData;
+            switch (currentStep) {
+                case 1:
+                    stepData = levels.typeSelection;
+                    stepContent.innerHTML = stepData.content;
+                    nextButton.classList.add('hidden');
+                    resetButton.classList.add('hidden');
+                    break;
+                case 2:
+                    stepData = levels.fixedSelection;
+                    stepContent.innerHTML = stepData.content(selectedType);
+                    nextButton.classList.remove('hidden');
+                    nextButton.onclick = nextStep;
+                    resetButton.classList.remove('hidden');
+                    break;
+                case 3:
+                    stepData = levels.orgSelection;
+                    stepContent.innerHTML = stepData.content;
+                    nextButton.classList.add('hidden');
+                    resetButton.classList.remove('hidden');
+                    break;
+                case 4:
+                    stepData = levels.detailsInput;
+                    stepContent.innerHTML = stepData.content(selectedOrg);
+                    nextButton.classList.add('hidden');
+                    resetButton.classList.remove('hidden');
+                    break;
+                case 5:
+                    stepData = levels.handoff;
+                    stepContent.innerHTML = stepData.content(selectedType, selectedOrg);
+                    nextButton.classList.add('hidden');
+                    resetButton.classList.remove('hidden');
+                    break;
+                default:
+                    resetWorkflow();
+                    break;
+            }
+            stepTitle.textContent = stepData.title || 'Workflow-Schritt';
+        }
+
+        function selectType(type) {
+            selectedType = type;
+            nextButton.classList.remove('hidden');
+            document.getElementById('selection-hint').classList.add('hidden');
+            // Optional: Visually highlight the selection for a moment before moving on
+            // ...
+            nextStep();
+        }
+
+        function selectOrg(org) {
+            selectedOrg = org;
+            document.querySelectorAll('.org-btn').forEach(btn => {
+                btn.classList.remove('border-blue-600', 'ring-2', 'ring-blue-300');
+            });
+            document.getElementById(`org-btn-${org}`).classList.add('border-blue-600', 'ring-2', 'ring-blue-300');
+            document.getElementById('org-selection-hint').classList.add('hidden');
+            
+            // Move to the next step immediately after selection
+            nextStep();
+        }
+
+        function submitTicket() {
+            // In a real system, the ticket would be submitted here.
+            // For the demo, we just move to the handoff screen.
+            nextStep();
+        }
+        
+        function nextStep() {
+            // Validation before moving on
+            if (currentStep === 1 && !selectedType) {
+                document.getElementById('selection-hint').classList.remove('hidden');
+                return;
+            }
+            if (currentStep === 3 && !selectedOrg) {
+                document.getElementById('org-selection-hint').classList.remove('hidden');
+                return;
+            }
+
+            if (currentStep < 5) {
+                currentStep++;
+                updateUI();
+            }
+        }
+
+        function resetWorkflow() {
+            currentStep = 1;
+            selectedType = '';
+            selectedOrg = '';
+            updateUI();
+        }
+
+        // Initialize workflow on load
+        window.onload = updateUI;
+    </script>
+</body>
+</html>
+
